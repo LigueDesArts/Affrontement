@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ligue Ninja de Konoha</title>
+<meta name="description" content="Classement Elo officiel de la Ligue Ninja de Konoha : podium, classement, combats et inscription.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Yuji+Syuku&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top band">
+<div class="wrap">
+<svg class="hb" viewBox="0 0 1000 210" role="img" aria-label="Bandeau frontal ninja à plaque gravée">
+<defs>
+<linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a6e40"/><stop offset=".5" stop-color="#1b4f2d"/><stop offset="1" stop-color="#0c2a17"/></linearGradient>
+<linearGradient id="mt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f8f9"/><stop offset=".42" stop-color="#b8c1c7"/><stop offset=".52" stop-color="#e3e7ea"/><stop offset="1" stop-color="#7f8a91"/></linearGradient>
+<radialGradient id="rv"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#6f7a80"/></radialGradient>
+</defs>
+<path d="M0 74Q500 36 1000 74V146Q500 108 0 146Z" fill="url(#cl)"/>
+<path d="M0 84Q500 46 1000 84M0 136Q500 98 1000 136" stroke="#f07c1e" stroke-width="2" stroke-dasharray="10 8" fill="none" opacity=".75"/>
+<rect x="318" y="42" width="364" height="136" rx="16" fill="#00000055"/>
+<rect x="318" y="34" width="364" height="136" rx="16" fill="url(#mt)" stroke="#5d686e" stroke-width="2"/>
+<rect x="330" y="44" width="340" height="116" rx="10" fill="none" stroke="#ffffff99" stroke-width="1.5"/>
+<g fill="url(#rv)" stroke="#59636a"><circle cx="340" cy="56" r="7"/><circle cx="660" cy="56" r="7"/><circle cx="340" cy="148" r="7"/><circle cx="660" cy="148" r="7"/></g>
+<g transform="translate(430 102) rotate(-28)" fill="none" stroke="#3b454b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0-48C34-26 36 20 0 50C-36 20-34-26 0-48Z"/><path d="M0-38V64"/><path d="M0-10L18-24M0 8L20-6M0 26L16 14M0-10L-18-24M0 8L-20-6M0 26L-16 14" stroke-width="4"/>
+</g>
+<text x="572" y="132" text-anchor="middle" font-family="Yuji Syuku,serif" font-size="92" fill="#3b454b" stroke="#ffffff88" stroke-width="1">木</text>
+<path d="M330 52Q500 40 670 52" stroke="#fff" stroke-width="3" opacity=".55" fill="none"/>
+</svg>
+<div class="ttl">
+<span class="jp">木ノ葉忍者リーグ</span>
+<h1>Ligue Ninja de Konoha</h1>
+<p>Classement Elo officiel de la ligue. Chaque combat compte, le premier du classement porte le titre de Hokage.</p>
+<div class="live" id="live" data-s="wait"><i></i><span>Connexion…</span></div>
+</div>
+</div>
+</header>
+
+<nav>
+<a href="#podium"><span>頂</span>Podium</a>
+<a href="#classement"><span>順</span>Classement</a>
+<a href="#combats"><span>戦</span>Combats</a>
+<a href="#inscription"><span>登</span>Inscription</a>
+<a href="#admin" id="navAdmin" hidden><span>影</span>Admin</a>
+</nav>
+
+<section class="band" id="podium"><div class="wrap">
+<h2>Le podium <span class="jp" style="color:var(--or2);font-size:.7em">表彰台</span></h2>
+<p class="sub">Mis à jour à chaque résultat de combat.</p>
+<div class="pod" id="pod"></div>
+</div></section>
+
+<section class="band" id="classement" style="padding-top:0"><div class="wrap">
+<h2>Classement <span class="jp" style="color:var(--or2);font-size:.7em">順位表</span></h2>
+<p class="sub">Elo de départ 1000. Victoire contre plus fort = plus de points.</p>
+<div style="margin-top:18px"><table class="tbl stack"><thead><tr><th>#</th><th>Ninja</th><th>Art</th><th>Grade</th><th class="num">Elo</th><th class="num">V / D / N</th><th>Forme</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="legend">
+<span><span class="gr g-hokage">火影 Hokage</span> n°1 du classement</span>
+<span><span class="gr g-jonin">上忍 Jōnin</span> 1150 et plus</span>
+<span><span class="gr g-chunin">中忍 Chūnin</span> 1050 et plus</span>
+<span><span class="gr g-genin">下忍 Genin</span> en dessous</span>
+</div>
+</div></section>
+
+<section class="band" id="combats" style="background:light-dark(#e8e3d2,#111f16)"><div class="wrap">
+<h2>Combats <span class="jp" style="color:var(--or2);font-size:.7em">対戦</span></h2>
+<h3>À venir</h3><div class="mt" id="next"></div>
+<h3>Derniers résultats</h3><div class="mt" id="done"></div>
+</div></section>
+
+<section class="band" id="inscription"><div class="wrap">
+<h2>Inscription <span class="jp" style="color:var(--or2);font-size:.7em">登録</span></h2>
+<p class="sub">Un seul art par ninja. En ninjutsu, une seule nature de chakra, sans kekkei genkai.</p>
+<div id="reg"></div>
+</div></section>
+
+<!-- ===================== PANEL ADMIN ===================== -->
+<section class="band" id="admin" hidden style="background:var(--forest);color:#eef3e8"><div class="wrap">
+<div class="admhead">
+<div>
+<h2>Bureau du Hokage <span class="jp" style="color:var(--or);font-size:.7em">火影室</span></h2>
+<p class="sub" style="color:#c6d4c8">Panel admin : programme les combats, saisis les résultats (dans la section Combats) et corrige le classement.</p>
+</div>
+<button type="button" class="btn ghost" id="logout">Se déconnecter</button>
+</div>
+
+<div class="admgrid">
+<form class="frm" id="fMatch"><b style="font-size:18px">⚔️ Programmer un combat</b>
+<div class="row2"><label class="f">Ninja A<select name="a" class="psel"></select></label><label class="f">Ninja B<select name="b" class="psel"></select></label></div>
+<div class="row2"><label class="f">Date<input type="date" name="date" required></label><label class="f">Heure<input type="time" name="time"></label></div>
+<button class="btn">Programmer</button><p class="msg" aria-live="polite"></p></form>
+
+<form class="frm" id="fRes"><b style="font-size:18px">🏆 Saisir un résultat</b>
+<label class="f">Combat<select name="mid" id="resSel"></select></label>
+<label class="f">Résultat<select name="w"><option value="a">Victoire du ninja A</option><option value="nul">Match nul</option><option value="b">Victoire du ninja B</option></select></label>
+<button class="btn">Valider le résultat</button>
+<p class="note">Tu peux aussi cliquer directement sur les boutons sous chaque combat à venir.</p>
+<p class="msg" aria-live="polite"></p></form>
+
+<form class="frm" id="fEdit"><b style="font-size:18px">✏️ Corriger un ninja</b>
+<label class="f">Ninja<select name="pid" class="psel"></select></label>
+<div class="row2"><label class="f">Elo<input type="number" name="elo" step="1"></label><label class="f">Victoires<input type="number" name="w" min="0"></label></div>
+<div class="row2"><label class="f">Défaites<input type="number" name="l" min="0"></label><label class="f">Nuls<input type="number" name="d" min="0"></label></div>
+<div class="acts"><button class="btn">Enregistrer</button><button type="button" class="btn ghost" data-act="del">Retirer de la ligue</button></div><p class="msg" aria-live="polite"></p></form>
+
+<form class="frm" id="fAdd"><b style="font-size:18px">➕ Ajouter un ninja</b><p class="note">Pour un ami qui ne peut pas s'inscrire lui-même.</p><div class="slot"></div><button class="btn">Ajouter</button><p class="msg" aria-live="polite"></p></form>
+</div>
+
+<form class="frm" id="fBulk" style="max-width:none;color:var(--ink)">
+<b style="font-size:18px">📋 Modifier le classement général</b>
+<p class="note">Change directement l'Elo et le bilan de tous les ninjas, puis enregistre tout d'un coup.</p>
+<div class="scroll"><table class="edtbl"><thead><tr><th>Ninja</th><th>Elo</th><th>V</th><th>D</th><th>N</th></tr></thead><tbody id="bulkRows"></tbody></table></div>
+<div class="acts"><button class="btn">Enregistrer le classement</button><button type="button" class="btn danger" data-act="reset">Nouvelle saison (remise à zéro)</button></div>
+<p class="msg" aria-live="polite"></p>
+</form>
+</div></section>
+
+<footer class="band" style="text-align:center;color:var(--mute);font-size:14px">
+<span class="jp" style="font-size:22px;color:var(--or2)">火の意志</span><br>
+Ligue Ninja de Konoha · Elo K=32<br>
+<a href="#" id="openLogin">Accès admin</a>
+</footer>
+
+<dialog id="dlg">
+<form class="frm" id="fLogin">
+<b style="font-size:18px">Accès Bureau du Hokage</b>
+<label class="f">Mot de passe<input type="password" name="pw" required autocomplete="current-password"></label>
+<div class="acts"><button class="btn">Entrer</button><button type="button" class="btn ghost" id="closeLogin">Annuler</button></div>
+<p class="msg" aria-live="polite"></p>
+</form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
