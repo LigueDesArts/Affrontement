@@ -3,6 +3,10 @@
 const API = 'api.php';
 const LOCAL_KEY = 'konoha-ligue-data';
 const REFRESH_MS = 15000;
+// Empreinte SHA-256 du mot de passe admin (utilisée quand il n'y a pas de serveur PHP, ex. GitHub Pages)
+const ADMIN_HASH = '23528df1a0a2372a912a04e0e11c5443356eafda3ce39f92133c791acd0db126';
+async function sha256(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
+async function checkLocal(pw){ if(await sha256(pw) !== ADMIN_HASH){ await new Promise(r => setTimeout(r, 800)); throw 'Mot de passe incorrect.'; } }
 
 const ARTS = {juken:{n:'Jūken',jp:'柔拳',c:'var(--a-juken)'},taijutsu:{n:'Taijutsu',jp:'体術',c:'var(--a-taijutsu)'},kenjutsu:{n:'Kenjutsu',jp:'剣術',c:'var(--a-kenjutsu)'},ninjutsu:{n:'Ninjutsu',jp:'忍術',c:'var(--a-ninjutsu)'}};
 const NAT = {katon:{n:'Katon',jp:'火',d:'Feu',c:'#e2452b'},futon:{n:'Fūton',jp:'風',d:'Vent',c:'#5cc49a'},raiton:{n:'Raiton',jp:'雷',d:'Foudre',c:'#f2c230'},doton:{n:'Doton',jp:'土',d:'Terre',c:'#9a6b3f'},suiton:{n:'Suiton',jp:'水',d:'Eau',c:'#3b8fd9'}};
@@ -31,7 +35,9 @@ function fmtDate(m){ if(!/^\d{4}-\d{2}-\d{2}$/.test(m.date||'')) return 'Date à
 
 /* ---------- Stockage : serveur (api.php) ou local (navigateur) ---------- */
 const norm = d => ({players:d?.players||{}, ratings:d?.ratings||{}, matches:d?.matches||{}});
-function localGet(){ try { return norm(JSON.parse(localStorage.getItem(LOCAL_KEY)||'{}')); } catch { return norm({}); } }
+function localGet(){ try { const raw = localStorage.getItem(LOCAL_KEY); if(raw) return norm(JSON.parse(raw)); } catch {} return S.mode==='static' ? JSON.parse(JSON.stringify(S.json)) : norm({}); }
+function hasDraft(){ try { return !!localStorage.getItem(LOCAL_KEY); } catch { return false; } }
+const canon = v => v && typeof v==='object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k)+':'+canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null);
 function localSet(d){ try { localStorage.setItem(LOCAL_KEY, JSON.stringify(d)); } catch {} }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 function applyOps(d, ops){ for(const o of ops){ const col = d[o.col]; if(o.op==='delete'){ delete col[o.id]; continue; } const id = o.op==='add' ? uid() : o.id; col[id] = o.op==='update' && col[id] ? {...col[id], ...o.data} : {...o.data}; } }
@@ -45,12 +51,18 @@ async function api(body){
 function setData(d){ d = norm(d); S.players = d.players; S.ratings = d.ratings; S.matches = d.matches; render(); }
 async function load(){
   if(S.mode==='local'){ setData(localGet()); return; }
+  if(S.mode==='static'){
+    const r = await fetch('data.json?t=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) throw new Error('http');
+    S.json = norm(await r.json());
+    setData(S.owner ? localGet() : S.json); return;
+  }
   const r = await fetch(API + '?t=' + Date.now(), {cache:'no-store'});
   if(!r.ok) throw new Error('http');
   setData(await r.json());
 }
 async function commit(ops){
-  if(S.mode==='local'){ const d = localGet(); applyOps(d, ops); localSet(d); setData(d); return; }
+  if(S.mode!=='server'){ const d = localGet(); applyOps(d, ops); localSet(d); setData(d); return; }
   await api({action:'ops', password:pass, ops});
   await load();
 }
@@ -84,7 +96,8 @@ function readForm(f){ const fd = new FormData(f); const prenom = String(fd.get('
 function say(f, t, ok){ const m = f.querySelector('.msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
 
 function renderReg(){
-  const box = $('#reg'); const mine = me && S.players[me];
+  const box = $('#reg');
+  if(S.mode==='static'){ if(box.dataset.mode!=='static'){ box.dataset.mode = 'static'; box.innerHTML = `<div class="frm"><b style="font-size:18px">Envie de rejoindre la ligue ?</b><p class="note">Les inscriptions se font auprès de l'admin de la ligue. Donne-lui ton prénom, ton nom, ton art de combat (et ta nature de chakra si tu choisis Ninjutsu).</p></div>`; } return; } const mine = me && S.players[me];
   if(mine){ const list = ranked(); const i = list.findIndex(r => r.id===me); const r = list[i];
     box.dataset.mode = 'me';
     box.innerHTML = `<div class="frm"><div class="me"><div class="av" style="--c:${ARTS[mine.art]?.c||''};margin:0">${esc(ini(mine))}</div><div><b style="font-size:20px">${esc(nm(mine))}</b><br>${artTag(mine)}<p class="note" style="margin-top:6px">Tu es inscrit·e. Rang ${i+1} · ${r?r.elo:START} Elo · ${r?gTag(grade(r,i)):''}</p></div></div><p class="note">Pour changer d'art, demande à l'admin.</p></div>`; return; }
@@ -96,6 +109,9 @@ function renderAdmin(){
   $('#admin').hidden = !S.owner; $('#navAdmin').hidden = !S.owner;
   $('#openLogin').textContent = S.owner ? 'Panel admin' : 'Accès admin';
   if(!S.owner) return;
+  const pub = $('#pubBox'); pub.hidden = S.mode!=='static';
+  if(S.mode==='static'){ const pending = hasDraft() && canon(localGet()) !== canon(S.json);
+    $('#pubState').innerHTML = pending ? '⚠️ <b>Tu as des modifications non publiées.</b> Les visiteurs ne les voient pas encore.' : '✅ Ce que tu vois est identique au classement en ligne.'; }
   const opts = Object.entries(S.players).sort((a,b) => nm(a[1]).localeCompare(nm(b[1])));
   document.querySelectorAll('.psel').forEach(s => { const v = s.value; s.innerHTML = `<option value="">— Choisir —</option>` + opts.map(([id,p]) => `<option value="${esc(id)}">${esc(nm(p))}</option>`).join(''); if(S.players[v]) s.value = v; });
   const rs = $('#resSel'), rv = rs.value, up = upcoming();
@@ -109,7 +125,7 @@ function renderAdmin(){
 }
 function labelCells(){ for(const c of document.querySelectorAll('.stack td:not([data-l])')){ let i = 0, p = c; while((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }
 function render(){ const l = ranked(); renderPod(l); renderTable(l); renderMatches(); renderReg(); renderAdmin(); labelCells(); }
-function status(s){ const el = $('#live'); el.dataset.s = s; el.querySelector('span').textContent = {wait:'Connexion…', live:'En direct', local:'Mode local (données dans ce navigateur)', off:'Hors ligne, nouvelle tentative…'}[s]; }
+function status(s){ const el = $('#live'); el.dataset.s = s; el.querySelector('span').textContent = {wait:'Connexion…', live:'En direct', local:'Mode local (données dans ce navigateur)', static: S.owner ? 'Admin : brouillon (pense à publier)' : 'Classement officiel', off:'Hors ligne, nouvelle tentative…'}[s]; }
 
 /* ---------- Événements ---------- */
 document.addEventListener('change', e => {
@@ -127,9 +143,9 @@ document.addEventListener('submit', e => {
   if(f.id==='fLogin') run('login', async () => {
     const pw = f.pw.value;
     try {
-      if(S.mode==='server') await api({action:'login', password:pw});
+      if(S.mode==='server') await api({action:'login', password:pw}); else await checkLocal(pw);
       pass = pw; try { sessionStorage.setItem('konoha-admin', pw); } catch {}
-      S.owner = true; f.reset(); say(f,''); $('#dlg').close(); render(); location.hash = '#admin';
+      S.owner = true; f.reset(); say(f,''); $('#dlg').close(); if(S.mode!=='server') setData(localGet()); if(S.mode==='static') status('static'); render(); location.hash = '#admin';
     } catch(x){ say(f, errMsg(x)); }
   });
   if(f.id==='fReg') run('reg', async () => {
@@ -193,9 +209,11 @@ function arm(btn, key, label){ if(armed.get(key)){ armed.delete(key); return tru
 document.addEventListener('click', e => {
   if(e.target.id==='openLogin'){ e.preventDefault(); if(S.owner){ location.hash = '#admin'; return; } $('#dlg').showModal(); return; }
   if(e.target.id==='closeLogin'){ $('#dlg').close(); return; }
-  if(e.target.id==='logout'){ pass = ''; try { sessionStorage.removeItem('konoha-admin'); } catch {} S.owner = false; render(); location.hash = '#podium'; return; }
+  if(e.target.id==='logout'){ pass = ''; try { sessionStorage.removeItem('konoha-admin'); } catch {} S.owner = false; if(S.mode==='static'){ setData(S.json); status('static'); } else render(); location.hash = '#podium'; return; }
   const b = e.target.closest('[data-act]'); if(!b || !S.owner) return;
   const id = b.dataset.id, act = b.dataset.act;
+  if(act==='export'){ const blob = new Blob([JSON.stringify(localGet(), null, 2)], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'data.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
+  if(act==='discard' && arm(b, 'discard', 'Sûr ? Tes modifs non publiées seront perdues')){ try { localStorage.removeItem(LOCAL_KEY); } catch {} delete $('#fBulk').dataset.dirty; setData(S.json); return; }
   if(act==='res') run('m'+id, () => setResult(id, b.dataset.w).catch(x => alertMsg(x)));
   if(act==='cancel' && arm(b, 'c'+id, 'Confirmer ?')) run('m'+id, () => commit([{op:'delete', col:'matches', id}]).catch(alertMsg));
   if(act==='undo' && arm(b, 'u'+id, "Confirmer l'annulation ?")) run('m'+id, async () => {
@@ -215,17 +233,20 @@ document.addEventListener('click', e => {
       try { delete f.dataset.dirty; await commit(ops); S.prev = {}; say(f,'Nouvelle saison lancée !',1); } catch(x){ say(f, errMsg(x)); }
     }); }
 });
-function alertMsg(x){ status('off'); console.error(x); setTimeout(() => status(S.mode==='local'?'local':'live'), 3000); }
+function alertMsg(x){ status('off'); console.error(x); setTimeout(() => status(S.mode==='server'?'live':S.mode), 3000); }
 
 /* ---------- Démarrage ---------- */
 $('#fAdd .slot').innerHTML = picker();
 render(); status('wait');
 (async () => {
   try { await load(); status('live'); }
-  catch { S.mode = 'local'; await load(); status('local'); }
+  catch {
+    try { S.mode = 'static'; await load(); status('static'); }
+    catch { S.mode = 'local'; await load(); status('local'); }
+  }
   // Vérifie le mot de passe mémorisé pour cette session
-  if(pass){ try { if(S.mode==='server') await api({action:'login', password:pass}); S.owner = true; } catch { pass = ''; try { sessionStorage.removeItem('konoha-admin'); } catch {} } render(); }
+  if(pass){ try { if(S.mode==='server') await api({action:'login', password:pass}); else await checkLocal(pass); S.owner = true; if(S.mode!=='server') setData(localGet()); if(S.mode==='static') status('static'); } catch { pass = ''; try { sessionStorage.removeItem('konoha-admin'); } catch {} } render(); }
   if(location.hash==='#admin' && !S.owner) $('#dlg').showModal();
-  if(S.mode==='server') setInterval(() => { if(document.hidden) return; load().then(() => status('live')).catch(() => status('off')); }, REFRESH_MS);
+  if(S.mode!=='local') setInterval(() => { if(document.hidden) return; load().then(() => status(S.mode==='static'?'static':'live')).catch(() => status('off')); }, REFRESH_MS);
 })();
 })();

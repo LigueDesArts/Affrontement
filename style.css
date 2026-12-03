@@ -29,6 +29,7 @@ button,input,select{font:inherit;font-size:16px}
 .live i{width:10px;height:10px;border-radius:50%;background:#9aa}
 .live[data-s=live] i{background:#4ee07c;animation:pulse 1.6s infinite}
 .live[data-s=local] i{background:#f2c230}
+.live[data-s=static] i{background:#4ee07c}
 .live[data-s=off] i{background:#e2562b}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #4ee07c00;opacity:.6}0%{box-shadow:0 0 0 0 #4ee07c88}}
 nav{position:sticky;top:0;z-index:5;background:light-dark(#0f2f1bf2,#0a160ef2);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:6px 12px;border-bottom:3px solid var(--or)}

@@ -89,6 +89,15 @@
 <button type="button" class="btn ghost" id="logout">Se déconnecter</button>
 </div>
 
+<div class="frm" id="pubBox" hidden style="max-width:none;color:var(--ink);border:3px solid var(--or)">
+<b style="font-size:18px">📤 Publier le classement pour tout le monde</b>
+<p class="note" id="pubState"></p>
+<p class="note">Tes modifications sont gardées en brouillon dans ce navigateur. Pour que tout le monde les voie :<br>
+<b>1.</b> Clique sur « Exporter data.json ».<br>
+<b>2.</b> Sur GitHub, onglet Code → Add file → Upload files, glisse le fichier data.json téléchargé, puis Commit changes.<br>
+<b>3.</b> Attends 1 à 2 minutes : le site est à jour pour tout le monde.</p>
+<div class="acts"><button type="button" class="btn" data-act="export">Exporter data.json</button><button type="button" class="btn ghost" data-act="discard">Annuler mes brouillons</button></div>
+</div>
 <div class="admgrid">
 <form class="frm" id="fMatch"><b style="font-size:18px">⚔️ Programmer un combat</b>
 <div class="row2"><label class="f">Ninja A<select name="a" class="psel"></select></label><label class="f">Ninja B<select name="b" class="psel"></select></label></div>
