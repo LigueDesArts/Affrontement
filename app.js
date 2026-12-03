@@ -1,5 +1,19 @@
 /* Ligue Ninja de Konoha : logique du site */
 (() => {
+/* ================= CONFIGURATION FIREBASE =================
+   1. Colle ici l'objet firebaseConfig donné par Firebase (voir GUIDE-FIREBASE.txt)
+   2. Mets ton adresse Gmail d'admin (la même que dans les règles Firestore)       */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDzYFtcgixXadpU78GuF9vmX8uNJZC8T1M",
+  authDomain: "ligue-konoha.firebaseapp.com",
+  projectId: "ligue-konoha",
+  storageBucket: "ligue-konoha.firebasestorage.app",
+  messagingSenderId: "998313694045",
+  appId: "1:998313694045:web:6938c75085cd4928490eb4"
+};
+const ADMIN_EMAIL = 'walidsbihi117@gmail.com';
+/* ========================================================== */
+const FB_VERSION = '10.12.2';
 const API = 'api.php';
 const LOCAL_KEY = 'konoha-ligue-data';
 const REFRESH_MS = 15000;
@@ -49,7 +63,29 @@ async function api(body){
   return j;
 }
 function setData(d){ d = norm(d); S.players = d.players; S.ratings = d.ratings; S.matches = d.matches; render(); }
+let fb = null;
+async function startFirebase(){
+  const [app, fs, au] = await Promise.all(['app','firestore','auth'].map(m => import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-${m}.js`)));
+  const a = app.initializeApp(FIREBASE_CONFIG);
+  fb = {fs, au, db: fs.getFirestore(a), auth: au.getAuth(a)};
+  S.mode = 'firebase';
+  const ready = new Set(); const slow = setTimeout(() => status('off'), 10000);
+  for(const c of ['players','ratings','matches']){
+    fs.onSnapshot(fs.collection(fb.db, c), snap => {
+      const o = {}; snap.forEach(d => { o[d.id] = d.data(); }); S[c] = o;
+      ready.add(c); if(ready.size===3){ clearTimeout(slow); status('live'); }
+      render();
+    }, err => { console.error(err); clearTimeout(slow); status('off'); });
+  }
+  au.onAuthStateChanged(fb.auth, u => {
+    const ok = !!u && !!u.email && u.email.toLowerCase() === ADMIN_EMAIL.trim().toLowerCase();
+    if(u && !ok){ au.signOut(fb.auth); alert(`Le compte ${u.email} n'est pas l'admin de la ligue.`); }
+    S.owner = ok; render();
+    if(ok && location.hash !== '#admin') location.hash = '#admin';
+  });
+}
 async function load(){
+  if(S.mode==='firebase') return;
   if(S.mode==='local'){ setData(localGet()); return; }
   if(S.mode==='static'){
     const r = await fetch('data.json?t=' + Date.now(), {cache:'no-store'});
@@ -62,6 +98,18 @@ async function load(){
   setData(await r.json());
 }
 async function commit(ops){
+  if(S.mode==='firebase'){
+    const {fs, db} = fb;
+    for(let i = 0; i < ops.length; i += 450){
+      const batch = fs.writeBatch(db);
+      for(const o of ops.slice(i, i+450)){
+        const ref = o.op==='add' ? fs.doc(fs.collection(db, o.col)) : fs.doc(db, o.col, o.id);
+        if(o.op==='delete') batch.delete(ref); else if(o.op==='update') batch.update(ref, o.data); else batch.set(ref, o.data);
+      }
+      await batch.commit();
+    }
+    return;
+  }
   if(S.mode!=='server'){ const d = localGet(); applyOps(d, ops); localSet(d); setData(d); return; }
   await api({action:'ops', password:pass, ops});
   await load();
@@ -136,7 +184,7 @@ document.addEventListener('input', e => { if(e.target.closest('#fBulk')) $('#fBu
 
 const busy = new Set();
 async function run(key, fn){ if(busy.has(key)) return; busy.add(key); try { await fn(); } finally { busy.delete(key); } }
-const errMsg = x => typeof x==='string' ? x : 'Échec, réessaie dans un instant.';
+const errMsg = x => typeof x==='string' ? x : x?.code==='permission-denied' ? 'Accès refusé par Firebase (vérifie les règles et ton email admin).' : 'Échec, réessaie dans un instant.';
 
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
@@ -152,7 +200,8 @@ document.addEventListener('submit', e => {
     let d; try { d = readForm(f); } catch(m){ say(f,m); return; }
     try {
       let id;
-      if(S.mode==='local'){ const data = localGet(); id = uid(); data.players[id] = {...d, by:'self'}; localSet(data); setData(data); }
+      if(S.mode==='firebase'){ id = (await fb.fs.addDoc(fb.fs.collection(fb.db, 'players'), {...d, by:'self'})).id; }
+      else if(S.mode==='local'){ const data = localGet(); id = uid(); data.players[id] = {...d, by:'self'}; localSet(data); setData(data); }
       else { id = (await api({action:'register', player:d})).id; }
       me = id; try { localStorage.setItem('konoha-me', id); } catch {}
       await load(); say(f, 'Bienvenue dans la ligue !', 1);
@@ -207,8 +256,11 @@ const armed = new Map();
 function arm(btn, key, label){ if(armed.get(key)){ armed.delete(key); return true; } armed.set(key,1); const t = btn.textContent; btn.textContent = label; setTimeout(() => { armed.delete(key); if(btn.isConnected) btn.textContent = t; }, 3500); return false; }
 
 document.addEventListener('click', e => {
-  if(e.target.id==='openLogin'){ e.preventDefault(); if(S.owner){ location.hash = '#admin'; return; } $('#dlg').showModal(); return; }
+  if(e.target.id==='openLogin'){ e.preventDefault(); if(S.owner){ location.hash = '#admin'; return; }
+    if(S.mode==='firebase'){ fb.au.signInWithPopup(fb.auth, new fb.au.GoogleAuthProvider()).catch(x => { if(x?.code!=='auth/popup-closed-by-user') alert('Connexion impossible : ' + (x?.code || x)); }); return; }
+    $('#dlg').showModal(); return; }
   if(e.target.id==='closeLogin'){ $('#dlg').close(); return; }
+  if(e.target.id==='logout' && S.mode==='firebase'){ fb.au.signOut(fb.auth); location.hash = '#podium'; return; }
   if(e.target.id==='logout'){ pass = ''; try { sessionStorage.removeItem('konoha-admin'); } catch {} S.owner = false; if(S.mode==='static'){ setData(S.json); status('static'); } else render(); location.hash = '#podium'; return; }
   const b = e.target.closest('[data-act]'); if(!b || !S.owner) return;
   const id = b.dataset.id, act = b.dataset.act;
@@ -239,6 +291,10 @@ function alertMsg(x){ status('off'); console.error(x); setTimeout(() => status(S
 $('#fAdd .slot').innerHTML = picker();
 render(); status('wait');
 (async () => {
+  if(FIREBASE_CONFIG){
+    try { await startFirebase(); } catch(e){ console.error(e); status('off'); }
+    return;
+  }
   try { await load(); status('live'); }
   catch {
     try { S.mode = 'static'; await load(); status('static'); }
